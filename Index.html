@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a1d23">
-<title>MIFTIZY PCB Layout Studio v16.3 - Component Pin Settings</title>
+<title>MIFTIZY PCB Layout Studio v16.4 - L298N Terminal Breakout</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -526,6 +526,7 @@
       <div class="hint">Pilih footprint pada kanvas. Shift+klik untuk memilih beberapa. Komponen dalam grup bergerak bersama. Lepas grup untuk menggeser pad/pin individual dengan menyeret tepat pada pad.</div>
       <div class="btn-row">
         <button id="addHeaderBtn" class="info">＋ Tambah Pin Header</button>
+        <button id="addL298nBtn" class="info">＋ Tambah Terminal L298N (13 Pin)</button>
         <button id="clearFootprintSelectionBtn" class="secondary">Batal Pilih</button>
       </div>
       <div class="btn-row">
@@ -669,7 +670,7 @@
         <button id="exportJson" class="secondary">💾 JSON</button>
         <button id="exportKicad" class="secondary">📄 .kicad_pcb</button>
       </div>
-      <div class="hint">v16.3 Component Pin Settings: saat ekspor, jalankan beberapa putaran auto-repair aman (hapus titik duplikat, snap endpoint ke pad net sama, sambung endpoint ke track net sama), lalu cek ulang. Short/cross/mask bridge yang belum aman diperbaiki akan memblokir ekspor; bukan disembunyikan. 10 header dioda THT (D1-D10), 4 relay 5-pin (K1-K4), 2 header BC547 (Q_BC1, Q_BC2), 2 resistor 10k THT (R1, R2), U2 di atas, J_MCP1 sejajar garis, ESP32 (U1) di x:109.</div>
+      <div class="hint">v16.4 L298N Terminal Breakout + Component Pin Settings: saat ekspor, jalankan beberapa putaran auto-repair aman (hapus titik duplikat, snap endpoint ke pad net sama, sambung endpoint ke track net sama), lalu cek ulang. Short/cross/mask bridge yang belum aman diperbaiki akan memblokir ekspor; bukan disembunyikan. 10 header dioda THT (D1-D10), 4 relay 5-pin (K1-K4), 2 header BC547 (Q_BC1, Q_BC2), 2 resistor 10k THT (R1, R2), U2 di atas, J_MCP1 sejajar garis, ESP32 (U1) di x:109.</div>
     </div>
   </div>
 
@@ -1061,7 +1062,7 @@
     showPinLabels: true,
     showPinNumbers: true,
     smartLabelSpacing: true,
-    labelFontSize: 11,
+    labelFontSize: 9,
     showConnMarkers: true,
     shortTol: 1.2
   };
@@ -2033,11 +2034,40 @@
     const rows=Math.max(1,Math.min(2,parseInt(prompt('Jumlah baris (1 atau 2):','1'),10)||1));
     const x=Math.max(5,Math.min(PCB.width-5,state.mouse.x)),y=Math.max(5,Math.min(PCB.height-5,state.mouse.y));
     const cols=Math.ceil(count/rows),pads=[];
-    for(let i=0;i<count;i++){const row=Math.floor(i/cols),col=i%cols;pads.push({name:String(i+1),x:(col-(cols-1)/2)*pitch,y:(row-(rows-1)/2)*pitch,drill:0.95,label:'',side:row?'bottom':'top'});}
+    for(let i=0;i<count;i++){const row=Math.floor(i/cols),col=i%cols;pads.push({name:String(i+1),x:(col-(cols-1)/2)*pitch,y:(row-(rows-1)/2)*pitch,drill:0.95,label:`PIN${i+1}`,side:row?'bottom':'top'});}
     pushUndo();PCB.footprints.push({ref,x,y,rot:0,w:Math.max(8,cols*pitch+3),h:Math.max(6,rows*pitch+3),pads});
     state.selectedFootprintRefs=[ref];updateFootprintSelectionUi();saveLocalAutosave();render();updateStatus(`Header ${ref} ditambahkan (${count} pin)`);
   }
   document.getElementById('addHeaderBtn').addEventListener('click',addPinHeader);
+
+  // Preset terminal interface for an external L298N HW-095 motor-driver module.
+  // This is a PCB-side connector footprint, not the L298N driver circuitry itself.
+  function addL298nTerminalBlock() {
+    const ref=(prompt('Reference konektor L298N:', 'J_L298N')||'').trim().toUpperCase();
+    if(!ref)return;
+    if(PCB.footprints.some(fp=>fp.ref===ref)){updateStatus('Reference sudah digunakan',true);return;}
+    const groups=[
+      {y:-5.08,names:['12V','GND','5V']},
+      {y:0,names:['ENA','IN1','IN2','IN3','IN4','ENB']},
+      {y:5.08,names:['OUT1','OUT2','OUT3','OUT4']}
+    ];
+    const pitch=2.54, pads=[]; let number=1;
+    groups.forEach(group=>{
+      const start=-(group.names.length-1)*pitch/2;
+      group.names.forEach((name,i)=>pads.push({name:String(number++),x:start+i*pitch,y:group.y,drill:1.0,label:name,displayName:name,side:'top'}));
+    });
+    const x=Math.max(10,Math.min(PCB.width-10,state.mouse.x)), y=Math.max(10,Math.min(PCB.height-10,state.mouse.y));
+    pushUndo();
+    PCB.footprints.push({ref,x,y,rot:0,w:Math.max(20,6*pitch+4),h:15.5,pads,description:'L298N HW-095 external module terminal interface'});
+    pads.forEach(pad=>{
+      const net=registerCustomNet(pad.label);
+      if(net) state.padNetOverrides[`${ref}:${pad.name}`]=net;
+    });
+    state.selectedFootprintRefs=[ref];
+    updateFootprintSelectionUi(); saveLocalAutosave(); render();
+    updateStatus(`${ref}: terminal L298N 13 pin ditambahkan. Hubungkan ke modul HW-095 sesuai label.`);
+  }
+  document.getElementById('addL298nBtn').addEventListener('click',addL298nTerminalBlock);
   document.getElementById('clearFootprintSelectionBtn').addEventListener('click',()=>selectFootprint(null));
   document.getElementById('groupFootprintsBtn').addEventListener('click',()=>{if(state.selectedFootprintRefs.length<2){updateStatus('Pilih minimal dua footprint dengan Shift+klik',true);return;}const name=(prompt('Nama grup:','GROUP_'+(state.footprintGroups.length+1))||'').trim();if(!name)return;pushUndo();const refs=[...state.selectedFootprintRefs];state.footprintGroups=state.footprintGroups.filter(g=>!g.refs.some(r=>refs.includes(r)));state.footprintGroups.push({name,refs});saveLocalAutosave();updateFootprintSelectionUi();updateStatus(`Grup ${name} dibuat`);});
   document.getElementById('ungroupFootprintsBtn').addEventListener('click',()=>{if(!state.selectedFootprintRefs.length)return;pushUndo();state.footprintGroups=state.footprintGroups.filter(g=>!g.refs.some(r=>state.selectedFootprintRefs.includes(r)));saveLocalAutosave();updateFootprintSelectionUi();updateStatus('Grup pilihan dilepas');});
@@ -2093,48 +2123,46 @@
   }
   function drawPinLabels() {
     if (!state.showPinLabels && !state.showPinNumbers) return;
-    const smart = state.smartLabelSpacing, isDenseZoomOut = smart && state.zoom < 2.6;
-    if (smart && state.zoom < 1.3) return;
-    const baseFont = smart ? Math.max(7, Math.min(state.labelFontSize, state.zoom * 2.1)) : state.labelFontSize;
-    const padR = getPadRadius(), placedBoxes = [];
-    const overlaps = b => placedBoxes.some(x => b.x < x.x + x.w && b.x + b.w > x.x && b.y < x.y + x.h && b.y + b.h > x.y);
+    const smart = state.smartLabelSpacing;
+    // Keep labels visible even when zoomed out; dense footprints use staggered positions.
+    const baseFont = Math.max(6, Math.min(state.labelFontSize || 9, state.zoom < 2.6 ? 7 : 9));
+    const padR = getPadRadius();
     PCB.footprints.forEach(fp => {
       const isDenseFp = fp.pads.length >= 12;
       fp.pads.forEach((pad, idx) => {
         const rp = rotatePoint(pad.x, pad.y, fp.rot), wp = worldToScreen(fp.x + rp.x, fp.y + rp.y);
-        const gap = (padR + 4.5) * ((smart && isDenseFp) ? (idx % 2 === 1 ? 1.45 : 1.0) : 1.0);
+        const stagger = isDenseFp && (idx % 2 === 1) ? 1.75 : 1.0;
+        const gap = (padR + (smart ? 5.5 : 4.5)) * stagger;
         let lx = wp.x, ly = wp.y, align = 'center', baseline = 'middle', numDy = 0;
         if (pad.side === 'top') { ly = wp.y - gap; baseline = 'bottom'; numDy = -(baseFont + 2); }
         else if (pad.side === 'bottom') { ly = wp.y + gap; baseline = 'top'; numDy = baseFont + 2; }
         else if (pad.side === 'left') { lx = wp.x - gap; align = 'right'; numDy = baseFont + 2; }
         else { lx = wp.x + gap; align = 'left'; numDy = baseFont + 2; }
-        const labelText = pad.displayName || getPadEffectiveNet(fp.ref, pad) || pad.label;
+        const effective = getPadEffectiveNet(fp.ref, pad);
+        const labelText = String(pad.displayName || effective || pad.label || `PIN${pad.name || (idx + 1)}`);
         const netToken = extractNetToken(labelText);
-        if (state.showPinLabels && labelText) {
+        if (state.showPinLabels) {
           ctx.font = `bold ${baseFont.toFixed(1)}px monospace`;
-          const tw = ctx.measureText(labelText).width;
-          const box = { x: align === 'left' ? lx : (align === 'right' ? lx - tw : lx - tw / 2), y: baseline === 'bottom' ? ly - baseFont : (baseline === 'top' ? ly : ly - baseFont / 2), w: tw, h: baseFont };
-          if (!smart || !overlaps(box)) {
-            placedBoxes.push(box); ctx.textAlign = align; ctx.textBaseline = baseline;
-            ctx.strokeStyle = 'rgba(0,0,0,0.95)'; ctx.lineWidth = 3.2; ctx.strokeText(labelText, lx, ly);
-            ctx.fillStyle = state.netColors[netToken] || state.netColors[labelText] || '#ffffff'; ctx.fillText(labelText, lx, ly);
-          }
+          ctx.textAlign = align; ctx.textBaseline = baseline;
+          ctx.strokeStyle = 'rgba(0,0,0,0.98)'; ctx.lineWidth = 3.2;
+          ctx.strokeText(labelText, lx, ly);
+          ctx.fillStyle = state.netColors[netToken] || state.netColors[labelText] || '#ffffff';
+          ctx.fillText(labelText, lx, ly);
         }
-        const labelAlreadyHasPin = /^(P\d+|(\d+)\s)/.test(String(labelText || '').trim());
-        if (state.showPinNumbers && pad.name && !isDenseZoomOut && !labelAlreadyHasPin) {
-          const numFont = Math.max(6.5, baseFont - 2);
+        const labelAlreadyHasPin = /^(P\d+|PIN\d+|(\d+)\s)/.test(labelText.trim());
+        if (state.showPinNumbers && pad.name && !labelAlreadyHasPin) {
+          const numFont = Math.max(6, baseFont - 1.5);
           ctx.font = `${numFont.toFixed(1)}px monospace`;
-          const tw = ctx.measureText(pad.name).width, ny = ly + numDy;
-          const box = { x: align === 'left' ? lx : (align === 'right' ? lx - tw : lx - tw / 2), y: ny - numFont / 2, w: tw, h: numFont };
-          if (!smart || !overlaps(box)) {
-            placedBoxes.push(box); ctx.textAlign = align; ctx.textBaseline = 'middle';
-            ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 2.4; ctx.strokeText(pad.name, lx, ny);
-            ctx.fillStyle = '#cfd8dc'; ctx.fillText(pad.name, lx, ny);
-          }
+          const ny = ly + numDy;
+          ctx.textAlign = align; ctx.textBaseline = 'middle';
+          ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 2.4;
+          ctx.strokeText(String(pad.name), lx, ny);
+          ctx.fillStyle = '#cfd8dc'; ctx.fillText(String(pad.name), lx, ny);
         }
       });
     });
   }
+
   function drawConnectionMarkers(markers) {
     const baseR = Math.max(6, getPadRadius() + 2);
     markers.forEach(m => {
